@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ArchViz Real-Scene Converter V8.5</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;800&display=swap');
+        body { background-color: #050505; color: #a0a0a0; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .card { background-color: #0e0e0e; border: 1px solid #1a1a1a; border-radius: 4px; }
+        .input-box { background-color: #000 !important; color: #fff !important; border: 1px solid #222 !important; border-radius: 2px !important; }
+        .input-box:focus { border-color: #3b82f6 !important; outline: none; box-shadow: 0 0 15px rgba(59, 130, 246, 0.15); }
+        label { color: #444; font-weight: 800; font-size: 0.6rem; text-transform: uppercase; margin-bottom: 4px; display: block; letter-spacing: 0.15em; }
+        .json-pane { background-color: #020202; border-left: 1px solid #111; }
+        .section-title { border-bottom: 1px solid #1a1a1a; padding-bottom: 8px; margin-bottom: 16px; color: #eee; font-size: 0.7rem; letter-spacing: 0.25em; font-weight: 800; }
+        .prefix-tag { background: #1a1a1a; color: #3b82f6; font-size: 18px; padding: 2px 8px; border-radius: 2px; font-family: 'JetBrains Mono'; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: #333; }
+    </style>
+</head>
+<body class="p-0 m-0">
+    <div id="app" class="flex h-screen">
+        
+        <div class="w-full lg:w-3/5 overflow-y-auto p-10 scrollbar-thin">
+            
+            <header class="mb-12">
+                <div class="flex items-center gap-4 mb-3">
+                    <div class="w-12 h-12 bg-blue-700 flex items-center justify-center text-white font-black">R</div>
+                    <div>
+                        <h1 class="text-2xl font-black text-white tracking-tighter uppercase">Real-Scene <span class="text-blue-600">Renderer</span></h1>
+                        <p class="text-[18px] text-gray-600 font-mono tracking-widest uppercase italic font-bold">V8.5 Minimal Preset Mode</p>
+                    </div>
+                </div>
+            </header>
+
+            <section class="mb-12">
+                <h2 class="section-title text-blue-500">01 核心指令 / CORE INSTRUCTION</h2>
+                <div class="card p-6 border-blue-900/30 bg-blue-950/5">
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="prefix-tag">ACTION</span>
+                        <span class="text-[18px] text-blue-400 font-bold italic">轉換邏輯已就緒</span>
+                    </div>
+                    <textarea v-model="userInput.description" class="input-box w-full p-4 h-32 text-sm leading-relaxed" 
+                        placeholder="描述專案具體的材質、位置等資訊..."></textarea>
+                    <div v-if="isTranslating" class="mt-2 text-[18px] text-yellow-600 animate-pulse font-mono tracking-tighter">
+                        AI 正在即時同步英文指令...
+                    </div>
+                </div>
+            </section>
+
+            <section class="mb-12">
+                <h2 class="section-title">02 幾何與參考 / GEOMETRY & REF</h2>
+                <div class="grid grid-cols-3 gap-6 mb-6">
+                    <div>
+                        <label>視角鎖定 (Perspective)</label>
+                        <select v-model="form.photography.shot_type" class="input-box w-full p-2 text-[18px]">
+                            <option value="\">\</option>
+                            <option v-for="(v, k) in options.angles" :value="v">{{ k }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>焦距 (Focal Length)</label>
+                        <select v-model="form.photography.lens" class="input-box w-full p-2 text-[18px]">
+                            <option value="\">\</option>
+                            <option value="14mm (Ultra-Wide)">14mm (Ultra-Wide)</option>
+                            <option value="24mm (Standard Arch)">24mm (Standard Arch)</option>
+                            <option value="35mm (Natural)">35mm (Natural)</option>
+                            <option value="50mm (Human Eye)">50mm (Human Eye)</option>
+                            <option value="85mm (Compression)">85mm (Telephoto)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>畫面比例 (Ratio)</label>
+                        <select v-model="form.photography.aspect_ratio" class="input-box w-full p-2 text-[18px]">
+                            <option value="\">\</option>
+                            <option value="Follow Original">跟隨原圖 (Maintain Original)</option>
+                            <option value="16:9">16:9</option>
+                            <option value="4:3">4:3</option>
+                            <option value="1:1">1:1</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="flex items-center gap-6 p-4 bg-white/5 rounded border border-white/5">
+                    <div class="flex items-center gap-2">
+                        <label class="mb-0">開啟案例圖參考 (Img Ref)</label>
+                        <input type="checkbox" v-model="useRef" class="accent-blue-600">
+                    </div>
+                    <div v-if="useRef" class="flex-1 flex items-center gap-4">
+                        <select v-model="refConfig.mode" class="input-box flex-1 p-1.5 text-[18px]">
+                            <option value="Style & Color">學習色彩與氛圍</option>
+                            <option value="Composition">學習構圖與體量</option>
+                            <option value="Details">全面細節參考</option>
+                        </select>
+                        <div class="flex items-center gap-2 min-w-[120px]">
+                            <label class="mb-0 text-[8px]">強度: {{refConfig.weight}}</label>
+                            <input type="range" min="0" max="1" step="0.1" v-model="refConfig.weight" class="w-full h-4 accent-blue-600">
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="mb-12 pb-20">
+                <h2 class="section-title">03 增強填充 / ENHANCEMENT PACKS</h2>
+                <div class="grid grid-cols-2 gap-x-10 gap-y-10">
+                    <div v-for="(category, key) in enrichmentOptions" :key="key">
+                        <label>{{ category.label }}</label>
+                        <select @change="e => form.subject[key] = e.target.value" class="input-box w-full p-2 text-[18px] mb-1">
+                            <option value="\">\</option>
+                            <option v-for="(v, k) in category.items" :value="v">{{ k }}</option>
+                        </select>
+                        <input v-model="form.subject[key]" class="input-box w-full p-2 text-[18px]" placeholder="手動輸入...">
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="hidden lg:block lg:w-2/5 json-pane flex flex-col">
+            <div class="p-6 border-b border-white/5 flex justify-between items-center">
+                <h3 class="text-[18px] font-black tracking-widest text-gray-500 uppercase italic">Final Prompt Schema</h3>
+                <div class="flex gap-2">
+                    <button @click="copyJson" class="px-4 py-2 bg-white/5 hover:bg-white/10 text-[18px] text-white font-bold transition">複製</button>
+                    <button @click="downloadJson" class="px-4 py-2 bg-blue-700 hover:bg-blue-600 text-[18px] text-white font-bold transition shadow-lg shadow-blue-900/40">下載工程檔案</button>
+                </div>
+            </div>
+            <div class="flex-1 overflow-auto p-10 font-mono text-xs leading-relaxed text-blue-400/80">
+                <pre><code>{{ finalJson }}</code></pre>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp, ref, watch, computed } = Vue;
+
+        createApp({
+            setup() {
+                const isTranslating = ref(false);
+                const useRef = ref(false);
+                const refConfig = ref({ mode: "Style & Color", weight: 0.7 });
+
+                // 核心指令預設
+                const userInput = ref({
+                    description: "將這張圖片變成一個真實的照片，渲染可視化風格的真實圖像。保留圖像中的建築細節和拍攝視角不變"
+                });
+
+                const translated = ref({ description: "" });
+
+                const options = {
+                    angles: {
+                        "人視點": "Eye-level pedestrian perspective", "鳥瞰視角": "High bird's-eye masterplan view", "無人機視角": "Mid-altitude drone-eye view", "立面正投": "Orthographic elevation projection", "大仰視": "Dramatic worm's-eye view looking up", "街道透視": "One-point street vanishing perspective", "移軸攝影": "Tilt-shift miniature model style", "等軸側": "Isometric architectural projection", "特寫細節": "Macro architectural detail shot", "室內視角": "Wide-angle interior perspective"
+                    }
+                };
+
+                const enrichmentOptions = {
+                    weather: { label: "天氣 (Weather)", items: { "晴空": "Clear blue sunny sky", "多雲": "Dramatic overcast, soft shadows", "薄霧": "Atmospheric light fog", "雨後反射": "Post-rain clarity with wet reflections", "暴雨前夕": "Dark stormy sky, epic contrast", "雲隙光": "Crepuscular rays through clouds", "霾": "Hazy soft atmosphere", "雪景": "Snow covered winter landscape", "雷電": "Thunderstorm atmosphere", "清晨薄霧": "Early morning crisp mist" } },
+                    lighting: { label: "光影 (Lighting)", items: { "體積光": "Volumetric sunlight rays", "電影感": "Cinematic lighting with deep shadows", "漫反射": "Soft diffused natural light", "霓虹夜景": "Vibrant night scene, neon glow", "側逆光": "Backlit rim lighting, glowing edges", "丁達爾": "Tyndall effect rays", "室內暖光": "Warm interior lights through glass", "高調寫實": "High-key realistic architectural lighting", "聚光燈": "Targeted accent lighting", "自然月光": "Cool natural moonlight" } },
+                    time: { label: "時間 (Time)", items: { "黃金時刻": "Golden hour, warm orange glow", "藍色時刻": "Blue hour, twilight with cool sky", "清晨": "Crisp morning light", "日出": "Glorious sunrise", "黃昏": "Dusk, fading light", "正午": "Bright high-noon sun", "深夜": "Deep night atmosphere", "拂曉": "Break of dawn", "日落": "Sunset rays, purple sky", "午夜": "Pitch black night with architectural focus" } },
+                    landscape: { label: "景觀 - 大場景", items: { "新加坡垂直森林": "Lush Singapore-style vertical greenery", "連綿山脈": "Epic rolling mountainous backdrop", "濕地系統": "Expansive wetland delta water network", "中央公園": "Urban central park vista", "濱海紅樹林": "Coastal mangrove shoreline", "大地藝術": "Macro-scale geometric land art", "河谷森林": "River valley ecology, steep terrain", "階梯農田": "Agricultural terraced fields地景", "沙漠綠洲": "Arid desert oasis planting", "風雨廊道": "Urban-scale rain corridor system" } },
+                    crowd: { label: "人群 (Staffage)", items: { "商務精英": "Sparse business professionals walking", "活力生活": "Vibrant moving crowds, motion blur", "親子休閒": "Relaxed families and kids", "運動騎行": "Active cyclists and joggers", "單體點綴": "A few solitary figures for scale", "剪影人流": "Silhouetted figures, high contrast", "露天座人群": "People at street-side terraces", "純淨無人": "Quiet empty architecture, serene", "遊客流": "Groups of tourists with cameras", "模糊動感": "Highly blurred silhouettes" } },
+                    style: { label: "畫風 (Style)", items: { "MIR": "Architectural visualization by MIR", "Luxigon": "Luxigon dynamic storytelling style", "Foster+Partners": "Foster+Partners high-tech photographic render", "UE5": "Photorealistic 8k Unreal Engine 5 aesthetic", "膠片攝影": "Analog film photography, Kodak tones", "SANAA": "SANAA-style white minimalist airy render", "扎哈未來": "Zaha Hadid neo-futurism style", "手繪拼貼": "Post-digital architectural collage", "寫實素模": "Realistic clay render with textures", "大師水彩": "Professional architectural watercolor" } },
+                    context: { label: "語境 (Context)", items: { "高密度CBD": "High-density urban CBD skyscrapers", "濱海新區": "Coastal waterfront district", "歷史街區": "Historical urban district context", "科技園區": "Modern clean-tech campus green", "TOD樞紐": "Busy transit-oriented development hub", "工業遺址": "Revitalized industrial zone", "居住社區": "High-end residential neighborhood", "郊野公園": "Suburban parkland, low density", "鬧市街道": "Vibrant city street shopfronts", "山地城市": "Steep mountainous urban topography" } },
+                    material: { label: "材質 (Material)", items: { "低輻射玻璃": "Low-E glass reflections", "穿孔鋁板": "Perforated aluminum intricate patterns", "清水混凝土": "Smooth fair-faced architectural concrete", "不鏽鋼鏡面": "Polished mirror-finish stainless steel", "木紋格柵": "Natural timber louvers warm texture", "陶土板": "Terracotta panel earthy matte finish", "U型玻璃": "Frosted U-channel glass glow", "碳纖維": "High-tech carbon fiber details", "燒杉木": "Charred Yakisugi wood finish", "石材幕牆": "Natural limestone facade cladding" } }
+                };
+
+                // 核心初始化邏輯：除了指令，全部設為 "\"
+                const form = ref({
+                    subject: {
+                        description: "", 
+                        weather: "\\", lighting: "\\", time: "\\", landscape: "\\", 
+                        crowd: "\\", style: "\\", context: "\\", material: "\\"
+                    },
+                    photography: { shot_type: "\\", aspect_ratio: "\\", lens: "\\" }
+                });
+
+                const translateText = async (text) => {
+                    if (!text) return;
+                    isTranslating.value = true;
+                    try {
+                        const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=zh|en`);
+                        const data = await res.json();
+                        translated.value.description = data.responseData.translatedText;
+                    } catch (e) { translated.value.description = text; }
+                    finally { isTranslating.value = false; }
+                };
+
+                let timer = null;
+                watch(() => userInput.value.description, (val) => {
+                    if (timer) clearTimeout(timer);
+                    timer = setTimeout(() => translateText(val), 800);
+                }, { immediate: true });
+
+                const finalJson = computed(() => {
+                    const output = JSON.parse(JSON.stringify(form.value));
+                    output.subject.description = translated.value.description;
+                    if (useRef.value) {
+                        output.reference_config = { mode: refConfig.value.mode, weight: refConfig.value.weight, target: "Case_Image_02" };
+                    }
+                    return JSON.stringify(output, null, 4);
+                });
+
+                const copyJson = () => { navigator.clipboard.writeText(finalJson.value); alert("JSON 已成功複製"); };
+                const downloadJson = () => {
+                    const blob = new Blob([finalJson.value], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url; a.download = `ArchViz_V8.5_Minimal.json`;
+                    a.click();
+                };
+
+                return { userInput, form, options, enrichmentOptions, finalJson, isTranslating, useRef, refConfig, copyJson, downloadJson };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
